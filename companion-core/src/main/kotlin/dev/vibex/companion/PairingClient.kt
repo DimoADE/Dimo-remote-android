@@ -113,6 +113,19 @@ class PairingClient(
         return root.value["details"] as? JsonValue.Object
     }
 
+    private fun redeemError(status: Int, body: String): Exception {
+        return when (errorDetails(body)?.optionalText("reason")) {
+            "pairing_redeemed" -> PairingException("连接码已被使用，请在电脑上重新生成")
+            "pairing_expired" -> PairingException("连接码已过期，请在电脑上重新生成")
+            "invalid_pairing" -> PairingException("连接码不正确，请检查后重试")
+            else -> when (status) {
+                502, 503, 504 -> HostUnreachableException(status)
+                401 -> PairingException("连接码不正确，请检查后重试")
+                else -> PairingException("Pairing redeem failed ($status)")
+            }
+        }
+    }
+
     fun redeem(
         origin: HostOrigin,
         pairingToken: String,
@@ -141,7 +154,7 @@ class PairingClient(
         )
         if (redeem.status !in 200..299) {
             throwIfMobileConflict(redeem.status, redeem.body)
-            throw PairingException("Pairing redeem failed (${redeem.status})")
+            throw redeemError(redeem.status, redeem.body)
         }
         val credential = parseDeviceCredential(redeem.body)
         val extras = CompanionScopes.extras(credential.scopes)

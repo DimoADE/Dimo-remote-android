@@ -535,6 +535,16 @@ fun TimelinePane(
             },
             onCompact = { model.compact(conversationId) },
             onRefreshCatalog = { model.loadCatalogSilent() },
+            workspaceId = workspaceId,
+            currentConversationId = conversationId,
+            projects = state.catalog?.projects.orEmpty(),
+            recentConversations = state.conversations,
+            onLoadSlashCommands = { agId, wsId, onLoaded ->
+                model.loadSlashCommandsForComposer(agId, wsId, onLoaded)
+            },
+            onLoadWorkspaceEntries = { wsId, onLoaded ->
+                model.loadWorkspaceEntries(wsId, onLoaded)
+            },
         )
     }
 

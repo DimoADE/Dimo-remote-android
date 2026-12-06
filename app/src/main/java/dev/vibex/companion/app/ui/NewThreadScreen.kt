@@ -558,6 +558,15 @@ fun NewThreadScreen(
             onSelectMode = { modeId ->
                 selectedModeId = modeId
             },
+            workspaceId = resolvedWsId,
+            projects = state.catalog?.projects.orEmpty(),
+            recentConversations = state.conversations,
+            onLoadSlashCommands = { agId, wsId, onLoaded ->
+                model.loadSlashCommandsForComposer(agId, wsId, onLoaded)
+            },
+            onLoadWorkspaceEntries = { wsId, onLoaded ->
+                model.loadWorkspaceEntries(wsId, onLoaded)
+            },
             onSelectOption = { key, value ->
                 if (key == baseModelOption.key || key.lowercase().contains("model")) {
                     selectedModelByAgent = selectedModelByAgent + (currentAgentId to value)

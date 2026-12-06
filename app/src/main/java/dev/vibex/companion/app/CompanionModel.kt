@@ -1511,7 +1511,10 @@ class CompanionModel(application: Application) : AndroidViewModel(application) {
                     )
                 } else {
                     val candidates = LinkedHashSet<String>()
-                    origin.trim().takeIf { it.isNotEmpty() }?.let { candidates.add(PairingClient.migrateLegacyRelayOrigin(it)) }
+                    val trimmedOrigin = origin.trim()
+                    if (trimmedOrigin.isNotEmpty()) {
+                        candidates.add(PairingClient.migrateLegacyRelayOrigin(trimmedOrigin))
+                    }
                     val knownOrigins = _state.value.profiles.mapNotNull { it.lastSuccessOrigin }.map(PairingClient::migrateLegacyRelayOrigin)
                     val codeRendezvous = withContext(Dispatchers.IO) {
                         runCatching {
@@ -1522,16 +1525,19 @@ class CompanionModel(application: Application) : AndroidViewModel(application) {
                     val lanAvailable = isLanTransportAvailable()
                     if (lanAvailable) {
                         _state.value.discoveredHosts.forEach { candidates.add(it.origin) }
+                        if (codeRendezvous.isEmpty() && trimmedOrigin.isEmpty()) {
+                            val emulator = isEmulator()
+                            val autoFound = withContext(Dispatchers.IO) {
+                                runCatching { PairingClient.discoverLanHosts(includeEmulatorLoopback = emulator) }.getOrDefault(emptyList())
+                            }
+                            if (_state.value.discoveredHosts.isEmpty() && autoFound.isNotEmpty()) {
+                                _state.update { it.copy(discoveredHosts = autoFound) }
+                            }
+                            autoFound.forEach { candidates.add(it.origin) }
+                        }
                     }
                     _state.value.activeOrigin?.takeIf { it.isNotBlank() }?.let { candidates.add(PairingClient.migrateLegacyRelayOrigin(it)) }
                     knownOrigins.forEach { candidates.add(it) }
-                    if (candidates.isEmpty() && lanAvailable) {
-                        val emulator = isEmulator()
-                        val autoFound = withContext(Dispatchers.IO) {
-                            runCatching { PairingClient.discoverLanHosts(includeEmulatorLoopback = emulator) }.getOrDefault(emptyList())
-                        }
-                        autoFound.forEach { candidates.add(it.origin) }
-                    }
                     val reachability = candidates.mapNotNull { url ->
                         runCatching { ReachabilityTarget(HostOrigin.parse(url), "manual") }.getOrNull()
                     }
@@ -2174,6 +2180,24 @@ class CompanionModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun loadSlashCommandsForComposer(
+        agentId: String,
+        workspaceId: String?,
+        onLoaded: (List<dev.vibex.companion.ComposerToken>) -> Unit,
+    ) {
+        if (agentId.isBlank()) {
+            onLoaded(emptyList())
+            return
+        }
+        viewModelScope.launch {
+            val commands = runCatching {
+                val (origin, token) = live()
+                withContext(Dispatchers.IO) { api.listSlashCommands(origin, token, agentId, workspaceId) }
+            }.getOrDefault(emptyList())
+            onLoaded(commands)
+        }
+    }
+
     fun loadWorkspaceEntries(workspaceId: String, onLoaded: (List<dev.vibex.companion.WorkspaceEntry>) -> Unit) {
         if (workspaceId.isBlank()) {
             onLoaded(emptyList())
@@ -2404,17 +2428,30 @@ class CompanionModel(application: Application) : AndroidViewModel(application) {
                 replaceExistingMobile = replaceExistingMobile,
             )
         }
-        credentials.put(result.hostId, result.session.credential.access_token)
+        val matchedDiscovered = _state.value.discoveredHosts.firstOrNull {
+            PairingClient.migrateLegacyRelayOrigin(it.origin) == result.session.origin.value
+        }
+        val resolvedHostId = invitation.hostId?.takeIf { it.isNotBlank() }
+            ?: matchedDiscovered?.hostId?.takeIf { it.isNotBlank() }
+            ?: result.hostId
+        credentials.put(resolvedHostId, result.session.credential.access_token)
         val displayHost = result.session.origin.value
             .removePrefix("http://")
             .removePrefix("https://")
             .substringBefore(":")
+        // Synthetic bare-code invitations bundle candidate origins from multiple hosts;
+        // only persist the winning origin so Computer #1's URL never pollutes Computer #2's profile.
+        val storedReachability = if (invitation.hostId.isNullOrBlank()) {
+            listOf(StoredReachability(result.session.origin.value, "paired"))
+        } else {
+            invitation.reachability.map { StoredReachability(it.origin.value, it.kind) }
+                .ifEmpty { listOf(StoredReachability(result.session.origin.value, "paired")) }
+        }
         val profile = HostProfile(
-            hostId = result.hostId,
-            name = "Dimo ($displayHost)",
+            hostId = resolvedHostId,
+            name = matchedDiscovered?.displayName ?: "Dimo ($displayHost)",
             deviceId = result.session.credential.device_id,
-            reachability = invitation.reachability.map { StoredReachability(it.origin.value, it.kind) }
-                .ifEmpty { listOf(StoredReachability(result.session.origin.value, "paired")) },
+            reachability = storedReachability,
             lastSuccessOrigin = result.session.origin.value,
             lastSyncAt = System.currentTimeMillis(),
             selectedProjectId = null,
