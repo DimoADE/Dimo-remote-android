@@ -18,7 +18,7 @@ class SlashCommandsTest {
         assertEquals("[/:native:compact:compact](/compact)", formatComposerCommand('/', "native:compact:compact", "/compact"))
         assertEquals("[@:Main.kt](app/Main.kt)", formatComposerCommand('@', "Main.kt", "app/Main.kt"))
         assertEquals("[#:release](release)", formatComposerCommand('#', "release", "release"))
-        assertTrue(formatAgentMention("Grok", "grok").startsWith("[&Grok](vibex://agent/"))
+        assertTrue(formatAgentMention("Grok", "grok").startsWith("[&Grok](dimo://agent/"))
     }
 
     @Test

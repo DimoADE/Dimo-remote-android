@@ -58,8 +58,56 @@ fun formatComposerCommand(type: Char, key: String, value: String): String =
 
 fun formatAgentMention(name: String, agentKind: String): String {
     val encoded = URLEncoder.encode(agentKind, StandardCharsets.UTF_8).replace("+", "%20")
-    return "[&${escapeComposerPart(name, ']')}](vibex://agent/$encoded)"
+    return "[&${escapeComposerPart(name, ']')}](dimo://agent/$encoded)"
 }
+
+fun formatProjectReference(id: String, name: String): String {
+    val label = name.trim().ifEmpty { id }
+    return "[${escapeComposerPart(label, ']')}](dimo://project/$id)"
+}
+
+fun formatConversationReference(id: String, title: String): String {
+    val label = title.trim().ifEmpty { "会话" }
+    return "[${escapeComposerPart(label, ']')}](dimo://conversation/$id)"
+}
+
+val BUILT_IN_DOLLAR_COMMANDS: List<Pair<String, String>> = listOf(
+    "plan" to "Start the planning workflow",
+    "tdd" to "Run a test-first workflow",
+    "code-review" to "Request a code review workflow",
+    "security-review" to "Request a security review workflow",
+    "analyze" to "Run root-cause analysis",
+    "fix-build" to "Fix build or type errors",
+    "autopilot" to "Run autonomous implementation workflow",
+    "deep-interview" to "Run the requirements interview workflow",
+    "ralplan" to "Run consensus planning",
+    "ralph" to "Run the completion loop workflow",
+    "ultrawork" to "Run high-throughput parallel workflow",
+    "ultraqa" to "Run persistent verification workflow",
+    "team" to "Run coordinated team workflow",
+    "swarm" to "Alias for coordinated team workflow",
+    "ecomode" to "Run cost-aware workflow mode",
+    "cancel" to "Cancel an active workflow mode",
+    "trace" to "Show orchestration trace state",
+    "note" to "Save a durable session note",
+    "help" to "Show oh-my-codex help",
+    "doctor" to "Diagnose oh-my-codex installation issues",
+    "hud" to "Show or configure the OMX HUD",
+    "imagegen" to "Generate or edit raster images with Codex image tooling",
+    "shadcn" to "Work with shadcn/ui components",
+    "browser-use" to "Use the in-app browser workflow",
+    "openai-docs" to "Look up official OpenAI docs",
+    "skill" to "Manage local Codex skills",
+    "skill-installer" to "Install Codex skills",
+    "skill-creator" to "Create or improve a Codex skill",
+    "plugin-creator" to "Create a local Codex plugin",
+    "ask-claude" to "Ask Claude through the local CLI",
+    "ask-gemini" to "Ask Gemini through the local CLI",
+    "ai-slop-cleaner" to "Run cleanup and refactor workflow",
+    "web-clone" to "Start the web clone workflow",
+    "visual-verdict" to "Run structured visual QA",
+    "configure-notifications" to "Configure notifications",
+)
 
 fun escapeComposerPart(value: String, closer: Char): String = buildString {
     value.forEach { ch ->
@@ -116,9 +164,10 @@ private fun parseAgentMention(source: String, start: Int): Pair<ComposerToken, I
     if (start + 2 > source.length || source[start] != '[' || source[start + 1] != '&') return null
     val namePart = readEscaped(source, start + 2, ']') ?: return null
     val hrefStart = namePart.second + 1
-    val prefix = "(vibex://agent/"
-    if (hrefStart + prefix.length > source.length) return null
-    if (source.substring(hrefStart, hrefStart + prefix.length) != prefix) return null
+    val prefix = listOf("(dimo://agent/", "(vibex://agent/").firstOrNull { candidate ->
+        hrefStart + candidate.length <= source.length &&
+            source.substring(hrefStart, hrefStart + candidate.length) == candidate
+    } ?: return null
     val kindStart = hrefStart + prefix.length
     val kindEnd = source.indexOf(')', kindStart)
     if (kindEnd <= kindStart) return null
