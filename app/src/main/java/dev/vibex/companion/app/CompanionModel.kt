@@ -2198,6 +2198,14 @@ class CompanionModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun remoteScreenSessionTarget(): Triple<HostOrigin, String, HostApi>? {
+        val originStr = _state.value.activeOrigin ?: return null
+        val hostId = _state.value.selectedHostId ?: return null
+        val token = credentials.get(hostId) ?: return null
+        val origin = runCatching { HostOrigin.parse(originStr) }.getOrNull() ?: return null
+        return Triple(origin, token, api)
+    }
+
     fun loadWorkspaceEntries(workspaceId: String, onLoaded: (List<dev.vibex.companion.WorkspaceEntry>) -> Unit) {
         if (workspaceId.isBlank()) {
             onLoaded(emptyList())
