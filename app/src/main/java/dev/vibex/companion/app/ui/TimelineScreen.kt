@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -166,6 +167,8 @@ fun TimelinePane(
     var openSettingsTrigger by remember(conversationId) { mutableIntStateOf(0) }
 
     var showFiles by remember { mutableStateOf(false) }
+    var showRemoteScreenMini by remember { mutableStateOf(false) }
+    var showRemoteScreenFull by remember { mutableStateOf(false) }
     var showDiff by remember { mutableStateOf(false) }
     var diffTarget by remember { mutableStateOf<FileChangeItem?>(null) }
     var showSessionSheet by remember { mutableStateOf(false) }
@@ -304,6 +307,17 @@ fun TimelinePane(
                 onOpenFiles = { showFiles = true },
             )
 
+            Icon(
+                imageVector = Icons.Rounded.DesktopWindows,
+                contentDescription = "远程屏幕",
+                tint = if (showRemoteScreenMini) colors.accent else colors.textPrimary,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { showRemoteScreenMini = !showRemoteScreenMini }
+                    .padding(6.dp)
+                    .size(20.dp),
+            )
+
             Box {
                 Text(
                     text = "⋯",
@@ -336,6 +350,21 @@ fun TimelinePane(
                         },
                     )
                 }
+            }
+        }
+
+        if (showRemoteScreenMini && !showRemoteScreenFull) {
+            val target = remember(state.activeOrigin, state.selectedHostId) {
+                model.remoteScreenSessionTarget()
+            }
+            if (target != null) {
+                RemoteScreenMiniPreviewCard(
+                    origin = target.first,
+                    accessToken = target.second,
+                    api = target.third,
+                    onExpand = { showRemoteScreenFull = true },
+                    onClose = { showRemoteScreenMini = false },
+                )
             }
         }
 
@@ -556,6 +585,20 @@ fun TimelinePane(
             model = model,
             onDismiss = { showFiles = false },
         )
+    }
+
+    if (showRemoteScreenFull) {
+        val target = remember(state.activeOrigin, state.selectedHostId) {
+            model.remoteScreenSessionTarget()
+        }
+        if (target != null) {
+            RemoteScreenOverlay(
+                origin = target.first,
+                accessToken = target.second,
+                api = target.third,
+                onDismiss = { showRemoteScreenFull = false },
+            )
+        }
     }
 
     if (showDiff && workspaceId.isNotBlank()) {

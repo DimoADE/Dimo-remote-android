@@ -154,6 +154,70 @@ class HostApi(
         request(origin, token, "DELETE", "/api/v1/auth/devices/$deviceId", null)
     }
 
+    fun listRemoteScreenSources(origin: HostOrigin, token: String): RemoteScreenSourcesResponse {
+        val body = request(origin, token, "GET", "/api/v1/remote-screen/sources", null)
+        val obj = JsonValue.parse(body).asObject()
+            ?: return RemoteScreenSourcesResponse(false, false, emptyList(), emptyList())
+        fun parseList(key: String): List<RemoteScreenSource> = obj.arrOrNull(key).orEmpty().mapNotNull { item ->
+            val o = item.asObject() ?: return@mapNotNull null
+            val id = o.textAny("id")
+            if (id.isBlank()) return@mapNotNull null
+            RemoteScreenSource(
+                id = id,
+                kind = o.textAny("kind").ifBlank { "display" },
+                title = o.textAny("title"),
+                appName = o.textAny("appName", "app_name"),
+                width = (o.longOrNull("width") ?: 0L).toInt(),
+                height = (o.longOrNull("height") ?: 0L).toInt(),
+                x = (o.longOrNull("x") ?: 0L).toDouble(),
+                y = (o.longOrNull("y") ?: 0L).toDouble(),
+            )
+        }
+        return RemoteScreenSourcesResponse(
+            screenRecordingGranted = obj.boolOrNull("screenRecordingGranted") ?: false,
+            accessibilityGranted = obj.boolOrNull("accessibilityGranted") ?: false,
+            displays = parseList("displays"),
+            windows = parseList("windows"),
+        )
+    }
+
+    fun requestRemoteScreenPermissions(
+        origin: HostOrigin,
+        token: String,
+        permission: String = "all",
+    ): Pair<Boolean, Boolean> {
+        val payload = JsonValue.Object(mapOf("permission" to JsonValue.Text(permission))).encode()
+        val body = request(origin, token, "POST", "/api/v1/remote-screen/request-permissions", payload)
+        val obj = JsonValue.parse(body).asObject() ?: return false to false
+        return (obj.boolOrNull("screenRecordingGranted") ?: false) to (obj.boolOrNull("accessibilityGranted") ?: false)
+    }
+
+    fun remoteScreenWsUrl(
+        origin: HostOrigin,
+        sourceKind: String = "display",
+        sourceId: String? = null,
+        maxWidth: Int = 1280,
+        fps: Int = 30,
+        bitrate: Int = 2_500_000,
+    ): String {
+        val http = origin.resolve("/api/v1/remote-screen/ws")
+        val wsBase = when {
+            http.startsWith("https://") -> "wss://" + http.removePrefix("https://")
+            http.startsWith("http://") -> "ws://" + http.removePrefix("http://")
+            else -> http
+        }
+        val params = mutableListOf(
+            "sourceKind=$sourceKind",
+            "maxWidth=$maxWidth",
+            "fps=$fps",
+            "bitrate=$bitrate",
+        )
+        if (!sourceId.isNullOrBlank()) {
+            params += "sourceId=${java.net.URLEncoder.encode(sourceId, "UTF-8")}"
+        }
+        return "$wsBase?${params.joinToString("&")}"
+    }
+
     fun listRecent(
         origin: HostOrigin,
         token: String,
